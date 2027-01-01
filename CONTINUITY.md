@@ -1,6 +1,6 @@
 # CONTINUITY
 
-Last updated: 2027-01-01
+Last updated: 2027-01-01 (round 2)
 
 ## Goal
 
@@ -24,7 +24,9 @@ multiplication facts in line with the six-week schedule doc.
 ## State
 
 - Branch `claude/kind-turing-jmlrdc`, fast-forwarded into `main`.
-- Times Monsters prototype playable end to end.
+- Times Monsters playable end to end. Round 2 added quieter feedback, typing
+  the answer after a miss, an end-of-round recap, and a gentler "almost your
+  friend" result with trouble facts first on the next visit.
 
 ## Open items
 

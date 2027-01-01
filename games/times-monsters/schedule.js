@@ -32,6 +32,6 @@ export const CHECKUP_LABELS = ["Baseline", "Midpoint", "Final"];
 // ("Mostly quick answers? Move on.").
 export const CATCH_SHARE = 0.8;
 // A slow or missed fact comes back, up to this many tries per battle.
-export const MAX_TRIES = 3;
+export const MAX_TRIES = 4;
 // Cap on mixed rounds so a session stays near ten minutes.
 export const ROUND_SIZE = 24;

@@ -1,7 +1,7 @@
 // Times Monsters: screens and battle loop. All fact logic lives in facts.js.
 
 import {
-  allFacts, factsFor, factsInOrder, classify, record, status, troubleFacts, countKnown, shuffle, flipMaybe, factId, MAX,
+  allFacts, factsFor, factsInOrder, classify, record, status, troubleFacts, troubleFirst, countKnown, shuffle, flipMaybe, factId, MAX,
 } from "./facts.js";
 import {
   ZONES, SPEED_GROUPS, CHECKUP_LABELS, STARTER, BOSS, TROUBLE, SPEEDSTER, CATCH_SHARE, MAX_TRIES, ROUND_SIZE,
@@ -58,7 +58,7 @@ function home() {
         <button class="zone ${zoneState(z).won ? "won" : ""} ${z === nextZone ? "next" : ""}" data-go="zone" data-arg="${z.id}">
           <span class="face">${z.monster.emoji}</span>
           <span class="label">${z.label}</span>
-          <span class="name">${z.monster.name}</span>
+          <span class="name">${z.monster.name}${!zoneState(z).won && zoneState(z).last ? ` · ${zoneState(z).last}` : ""}</span>
         </button>`).join("")}
     </div>
     <div class="modes">
@@ -77,12 +77,13 @@ function home() {
   });
 }
 
-function message({ emoji, title, text = "", button = "OK", then = home, secondary }) {
+function message({ emoji, title, text = "", extra = "", button = "OK", then = home, secondary }) {
   show(`
     <div class="stack center" style="padding-top:6vh">
       <div class="big-emoji">${emoji}</div>
       <h2>${title}</h2>
       <p>${text}</p>
+      ${extra}
       <div class="row">
         ${secondary ? `<button data-go="secondary">${secondary.label}</button>` : ""}
         <button class="primary" data-primary data-go="then">${button}</button>
@@ -100,9 +101,10 @@ function message({ emoji, title, text = "", button = "OK", then = home, secondar
  */
 function runRound(opts) {
   const { foe, title, requeue = false, feedback = true, onDone, onQuit = home } = opts;
-  const queue = opts.facts.map((fact) => ({ fact, tries: 0, credit: 0 }));
+  const queue = opts.facts.map((fact) => ({ fact, tries: 0, credit: 0, missed: false, checked: false }));
   const total = queue.length + (opts.startAt || 0);
-  const stats = { fast: 0, slow: 0, wrong: 0, asked: 0 };
+  // practise: facts missed or slow in this round, for the recap at the end.
+  const stats = { fast: 0, slow: 0, wrong: 0, asked: 0, practise: new Map() };
   const me = leader();
 
   show(`
@@ -130,7 +132,6 @@ function runRound(opts) {
             <button data-d="0">0</button>
             <button class="ghost" tabindex="-1" aria-hidden="true"></button>
           </div>
-          <div class="next-slot" id="next"></div>
         </div>
       </div>
     </div>`);
@@ -183,7 +184,7 @@ function runRound(opts) {
     };
     el("msg").textContent = "";
     el("msg").className = "msg";
-    el("next").innerHTML = "";
+    el("question").dataset.mode = "ask";
     draw();
 
     input = (key) => {
@@ -208,9 +209,21 @@ function runRound(opts) {
     stats[result] += 1;
     stats.asked += 1;
     item.tries += 1;
-    if (result !== "fast" && requeue && item.tries < MAX_TRIES) {
-      if (result === "slow") item.credit = 0.5;
-      queue.splice(Math.min(3, queue.length), 0, item);
+    if (result !== "fast") stats.practise.set(item.fact.id, item.fact);
+    if (requeue && item.tries < MAX_TRIES) {
+      if (result === "wrong") {
+        // Comes back while it is still fresh.
+        item.missed = true;
+        queue.splice(Math.min(2, queue.length), 0, item);
+      } else if (result === "slow") {
+        item.credit = Math.max(item.credit, 0.5);
+        queue.splice(Math.min(3, queue.length), 0, item);
+      } else if (item.missed && !item.checked) {
+        // Quick after a miss: one more check at the end of the round.
+        item.checked = true;
+        item.credit = 0.75;
+        queue.push(item);
+      }
     }
     if (opts.onAnswer) opts.onAnswer(item.fact, result);
     persist();
@@ -220,26 +233,51 @@ function runRound(opts) {
       return;
     }
     drawBar();
-    const msg = el("msg");
     if (result === "wrong") {
       animate("bonk");
-      msg.className = "msg wrong";
-      msg.textContent = `${shown.a} × ${shown.b} = ${item.fact.answer}`;
-      el("question").innerHTML = `${shown.a} × ${shown.b} = <span class="answer">${item.fact.answer}</span>`;
-      el("next").innerHTML = `<button class="primary" data-primary>Got it</button>`;
-      el("next").firstElementChild.addEventListener("click", ask);
+      teach(item, shown);
       return;
     }
     animate(result === "fast" ? "bighit" : "hit");
-    msg.className = `msg ${result}`;
-    msg.textContent = result === "fast" ? "⚡ Super hit!" : "👍 Right! Faster next time for a super hit.";
-    setTimeout(ask, result === "fast" ? 700 : 1300);
+    el("msg").textContent = result === "fast" ? "" : "🐢";
+    setTimeout(ask, result === "fast" ? 400 : 600);
+  }
+
+  /** After a miss: show the whole fact and have him type the answer himself. Not timed, not scored. */
+  function teach(item, shown) {
+    const target = String(item.fact.answer);
+    let typed = "";
+    const draw = () => {
+      el("question").innerHTML = `${shown.a} × ${shown.b} = <span class="answer">${typed || "&nbsp;"}</span>`;
+    };
+    el("question").dataset.mode = "copy";
+    el("msg").className = "msg teach";
+    el("msg").textContent = `${shown.a} × ${shown.b} = ${target}. Now you type it!`;
+    draw();
+    input = (key) => {
+      typed = key === "back" ? typed.slice(0, -1) : typed + key;
+      if (typed.length >= target.length && typed !== target) typed = "";
+      draw();
+      if (typed === target) {
+        input = null;
+        setTimeout(ask, 350);
+      }
+    };
   }
 
   ask();
 }
 
 const tally = (s) => `Quick: ${s.fast} · Slow: ${s.slow} · Missed: ${s.wrong}`;
+
+/** End-of-round list of the facts that were missed or slow, written out in full. */
+function recap(...rounds) {
+  const facts = new Map(rounds.flatMap((s) => [...s.practise]));
+  if (facts.size === 0) return `<p class="recap-title">All quick! ⚡</p>`;
+  const sorted = [...facts.values()].sort((x, y) => x.a - y.a || x.b - y.b);
+  return `<p class="recap-title">Facts to practise</p>
+    <div class="recap">${sorted.map((f) => `<span>${f.a} × ${f.b} = ${f.answer}</span>`).join("")}</div>`;
+}
 
 // ---------------------------------------------------------------- number days
 
@@ -263,38 +301,43 @@ function zoneBattle(zone) {
   runRound({
     foe: zone.monster,
     title: `${zone.label} battle`,
-    facts: first ? factsInOrder(zone.numbers) : shuffle(factsFor(zone.numbers)),
+    facts: first ? factsInOrder(zone.numbers) : troubleFirst(state.facts, factsFor(zone.numbers)),
     keepOrder: first,
     requeue: true,
-    onDone: () => message({
+    onDone: (battle) => message({
       emoji: "😵‍💫",
       title: `${zone.monster.name} is worn out!`,
       text: "Now the catch round. Mostly quick answers will catch it.",
       button: "Catch round!",
-      then: () => catchRound(zone),
+      then: () => catchRound(zone, battle),
     }),
   });
 }
 
-function catchRound(zone) {
+function catchRound(zone, battle) {
   runRound({
     foe: zone.monster,
     title: `${zone.label} catch round`,
     facts: shuffle(factsFor(zone.numbers)),
     onDone: (stats) => {
       const caught = stats.fast >= Math.ceil(stats.asked * CATCH_SHARE);
-      if (caught) zoneState(zone).won = true;
+      const zs = zoneState(zone);
+      zs.last = `${stats.fast}/${stats.asked}`;
+      if (caught) zs.won = true;
       persist();
+      const extra = recap(battle, stats);
       message(caught
         ? {
           emoji: zone.monster.emoji,
           title: `${zone.monster.name} joined your team! 🎉`,
           text: `Quick answers: ${stats.fast} of ${stats.asked}.`,
+          extra,
         }
         : {
-          emoji: "💨",
-          title: `${zone.monster.name} got away!`,
-          text: `Quick answers: ${stats.fast} of ${stats.asked}. Come back for another day of ${zone.label}.`,
+          emoji: zone.monster.emoji,
+          title: `${zone.monster.name} is almost your friend!`,
+          text: `${stats.fast} of ${stats.asked} quick. Come back tomorrow for more ${zone.label}.`,
+          extra,
         });
     },
   });
@@ -313,7 +356,7 @@ function mixup() {
     title: "Mix-up boss battle",
     facts: shuffle(factsFor(played)).slice(0, ROUND_SIZE),
     requeue: true,
-    onDone: (stats) => message({ emoji: "🏆", title: `${BOSS.name} is beaten!`, text: tally(stats) }),
+    onDone: (stats) => message({ emoji: "🏆", title: `${BOSS.name} is beaten!`, text: tally(stats), extra: recap(stats) }),
   });
 }
 
@@ -328,7 +371,7 @@ function troubleRound() {
     title: "Trouble facts",
     facts: shuffle(facts).slice(0, ROUND_SIZE),
     requeue: true,
-    onDone: (stats) => message({ emoji: "💪", title: "Trouble facts tamed!", text: tally(stats) }),
+    onDone: (stats) => message({ emoji: "💪", title: "Trouble facts tamed!", text: tally(stats), extra: recap(stats) }),
   });
 }
 
@@ -350,7 +393,7 @@ function speedMenu() {
         foe: SPEEDSTER,
         title: `Speed: ${group.label}`,
         facts: shuffle(factsFor(group.numbers)).slice(0, ROUND_SIZE),
-        onDone: (stats) => message({ emoji: "🏁", title: "Speed round done!", text: tally(stats) }),
+        onDone: (stats) => message({ emoji: "🏁", title: "Speed round done!", text: tally(stats), extra: recap(stats) }),
       });
     },
   });

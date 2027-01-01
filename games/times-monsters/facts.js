@@ -73,6 +73,13 @@ export function troubleFacts(progress) {
   return allFacts().filter((f) => status(progress, f.id) === "notyet");
 }
 
+/** Not-yet facts first (shuffled), then the rest (shuffled). */
+export function troubleFirst(progress, facts, random = Math.random) {
+  const notYet = facts.filter((f) => status(progress, f.id) === "notyet");
+  const rest = facts.filter((f) => status(progress, f.id) !== "notyet");
+  return [...shuffle(notYet, random), ...shuffle(rest, random)];
+}
+
 export function countKnown(progress) {
   return allFacts().filter((f) => status(progress, f.id) === "known").length;
 }

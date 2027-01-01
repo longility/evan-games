@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  allFacts, factId, factsFor, factsInOrder, classify, record, status, troubleFacts, countKnown, FAST_MS,
+  allFacts, factId, factsFor, factsInOrder, classify, record, status, troubleFacts, troubleFirst, countKnown, FAST_MS,
 } from "./facts.js";
 
 test("there are 78 facts with flips dropped", () => {
@@ -42,4 +42,14 @@ test("history is capped", () => {
   const progress = {};
   for (let i = 0; i < 9; i++) record(progress, "1x1", "fast", 100);
   assert.equal(progress["1x1"].h.length, 5);
+});
+
+test("a return visit asks the not-yet facts first", () => {
+  const progress = {};
+  record(progress, "7x8", "wrong", 900);
+  record(progress, "6x7", "slow", 4000);
+  record(progress, "2x7", "fast", 900);
+  const order = troubleFirst(progress, factsFor([7])).map((f) => f.id);
+  assert.equal(order.length, 12);
+  assert.deepEqual(order.slice(0, 2).sort(), ["6x7", "7x8"]);
 });
