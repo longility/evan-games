@@ -1,0 +1,33 @@
+# CONTINUITY
+
+Last updated: 2027-01-01
+
+## Goal
+
+A collection of web games for Evan. First game: Times Monsters, for mastering
+multiplication facts in line with the six-week schedule doc.
+
+## Success criteria
+
+- Works on a Fire tablet (touch) and on desktop (keyboard).
+- Matches the schedule doc: 78 facts, three-second rule, number days, Mix-up,
+  Trouble facts, Speed, check-ups with saved scores.
+
+## Constraints and key decisions
+
+- Static site, no build step; GitHub Pages from `main` root.
+- Merge directly to `main`; Conventional Commits.
+- No voice input (unlikely to work in the Fire tablet browser, and too laggy
+  for the three-second rule). On-screen number pad; clock stops at first tap.
+- Monster-battle style with original creatures (emoji art for the prototype).
+
+## State
+
+- Branch `claude/kind-turing-jmlrdc`, fast-forwarded into `main`.
+- Times Monsters prototype playable end to end.
+
+## Open items
+
+- Not yet tried on a real Fire tablet.
+- Not in the first version: sound, animation polish, player profiles, syncing
+  between devices.

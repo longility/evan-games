@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Evan's Games</title>
+  <link rel="stylesheet" href="shared/base.css">
+  <style>
+    main { max-width: 900px; margin: 0 auto; padding: 24px 16px; text-align: center; }
+    h1 { font-size: clamp(2rem, 6vw, 3.2rem); margin: 12px 0 24px; }
+    .tiles { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); }
+    .tile {
+      display: block; padding: 28px 16px; border-radius: 24px; background: #fff;
+      text-decoration: none; color: inherit; box-shadow: 0 6px 0 rgba(29, 35, 64, 0.18);
+    }
+    .tile:active { transform: translateY(4px); box-shadow: 0 2px 0 rgba(29, 35, 64, 0.18); }
+    .tile .art { font-size: 4.5rem; line-height: 1.1; }
+    .tile h2 { margin: 8px 0 4px; }
+    .tile p { margin: 0; color: #55607f; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Evan's Games</h1>
+    <div class="tiles">
+      <!-- One tile per game. To add a game, copy this tile and point it at the new folder. -->
+      <a class="tile" href="games/times-monsters/">
+        <div class="art">🐲</div>
+        <h2>Times Monsters</h2>
+        <p>Win monsters with fast multiplication facts</p>
+      </a>
+    </div>
+  </main>
+</body>
+</html>
