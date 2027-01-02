@@ -16,7 +16,7 @@ repo root).
 
 ```
 index.html        home screen, one tile per game
-shared/           styles and helpers every game can use
+shared/           styles and helpers every game can use (storage, sound effects)
 games/<name>/     one folder per game, self-contained
 ```
 

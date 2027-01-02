@@ -7,6 +7,7 @@ import {
   ZONES, SPEED_GROUPS, CHECKUP_LABELS, STARTER, BOSS, TROUBLE, SPEEDSTER, CATCH_SHARE, MAX_TRIES, ROUND_SIZE,
 } from "./schedule.js";
 import { load, save, clear } from "../../shared/storage.js";
+import { play, isMuted, toggleMute } from "../../shared/sound.js";
 
 const KEY = "times-monsters-v1";
 const fresh = () => ({ facts: {}, zones: {}, checkups: [], checkupRun: null, days: {} });
@@ -57,6 +58,24 @@ function show(html) {
   window.scrollTo(0, 0);
 }
 
+const muteButton = () => `<button class="small" data-go="mute" aria-label="Sound on or off">${isMuted() ? "🔇" : "🔊"}</button>`;
+
+function mute() {
+  toggleMute();
+  app.querySelector('[data-go="mute"]').textContent = isMuted() ? "🔇" : "🔊";
+  play("ok");
+}
+
+/** A digit or Backspace from the number pad or the keyboard. */
+function press(key) {
+  if (!input) return;
+  play("tap");
+  input(key);
+}
+
+const CONFETTI = ["🎉", "⭐", "✨", "🎊", "💛", "💚"];
+const confettiHtml = () => `<div class="confetti" aria-hidden="true">${Array.from({ length: 28 }, (_, i) => `<span style="left:${Math.round(Math.random() * 96)}%;animation-delay:${(Math.random() * 0.9).toFixed(2)}s">${CONFETTI[i % CONFETTI.length]}</span>`).join("")}</div>`;
+
 /** Wire up every [data-go] button on the current screen. */
 function actions(map) {
   app.querySelectorAll("[data-go]").forEach((el) => {
@@ -75,6 +94,7 @@ function home() {
     <div class="topbar">
       <a href="../../">← All games</a>
       <div class="grow"></div>
+      ${muteButton()}
       <button class="small" data-go="grownups">Grown-ups</button>
     </div>
     <div class="center">
@@ -104,6 +124,7 @@ function home() {
   actions({
     grownups,
     myfacts,
+    mute,
     zone: (id) => zoneIntro(ZONES.find((z) => z.id === id)),
     mixup,
     trouble: troubleRound,
@@ -112,8 +133,9 @@ function home() {
   });
 }
 
-function message({ emoji, title, text = "", extra = "", button = "OK", then = home, secondary }) {
+function message({ emoji, title, text = "", extra = "", button = "OK", then = home, secondary, sound, confetti }) {
   show(`
+    ${confetti ? confettiHtml() : ""}
     <div class="stack center" style="padding-top:6vh">
       <div class="big-emoji">${emoji}</div>
       <h2>${title}</h2>
@@ -125,6 +147,7 @@ function message({ emoji, title, text = "", extra = "", button = "OK", then = ho
       </div>
     </div>`);
   actions({ then, secondary: secondary ? secondary.then : home });
+  if (sound) play(sound);
 }
 
 // ---------------------------------------------------------------- rounds
@@ -148,14 +171,15 @@ function runRound(opts) {
         <button class="small" data-go="quit">${feedback ? "✕ Stop" : "⏸ Pause"}</button>
         <div class="bar grow ${feedback ? "" : "count"}"><div id="bar"></div></div>
         <div class="bartext" id="bartext" ${feedback ? "hidden" : ""}></div>
+        ${muteButton()}
       </div>
       <div class="field">
         <div class="arena">
           <div class="who">${title}</div>
           ${feedback ? `
           <div class="fighters">
-            <div><div class="me">${me.emoji}</div><div class="who">${me.name}</div></div>
-            <div><div class="foe" id="foe">${foe.emoji}</div><div class="who">${foe.name}</div></div>
+            <div><div class="me" id="me">${me.emoji}</div><div class="who">${me.name}</div></div>
+            <div class="foe-box"><div class="foe" id="foe">${foe.emoji}</div><span class="burst" id="burst"></span><div class="who">${foe.name}</div></div>
           </div>` : ""}
           <div class="question" id="question"></div>
           <div class="msg" id="msg"></div>
@@ -170,14 +194,14 @@ function runRound(opts) {
         </div>
       </div>
     </div>`);
-  actions({ quit: onQuit });
+  actions({ quit: onQuit, mute });
 
   const el = (id) => document.getElementById(id);
   el("pad").addEventListener("pointerdown", (e) => {
     const key = e.target.closest("[data-d]");
     if (key && input) {
       e.preventDefault();
-      input(key.dataset.d);
+      press(key.dataset.d);
     }
   });
 
@@ -193,19 +217,36 @@ function runRound(opts) {
     }
   }
 
+  /** Restart a CSS animation on an element by re-adding its class. */
+  function restart(node, base, name) {
+    if (!node) return;
+    node.className = base;
+    void node.offsetWidth;
+    node.classList.add(name);
+  }
+
+  /** Monster reaction plus the matching effect: bighit, hit, bonk or down. */
   function animate(name) {
-    const foeEl = el("foe");
-    if (!foeEl) return;
-    foeEl.className = "foe";
-    void foeEl.offsetWidth; // restart the animation
-    foeEl.classList.add(name);
+    restart(el("foe"), "foe", name);
+    if (name === "bighit" || name === "hit") {
+      el("burst").textContent = name === "bighit" ? "💥" : "✨";
+      restart(el("burst"), "burst", name === "bighit" ? "go" : "go-small");
+      restart(el("bar"), "", "flash");
+    }
+    if (name === "bonk") restart(el("me"), "me", "shake");
   }
 
   function ask() {
     drawBar();
     if (queue.length === 0) {
       input = null;
-      onDone(stats);
+      if (opts.defeat) {
+        // The monster spins down before the result screen.
+        animate("down");
+        setTimeout(() => onDone(stats), 650);
+      } else {
+        onDone(stats);
+      }
       return;
     }
     const item = queue[0];
@@ -270,10 +311,12 @@ function runRound(opts) {
     }
     drawBar();
     if (result === "wrong") {
+      play("miss");
       animate("bonk");
       teach(item, shown);
       return;
     }
+    play(result === "fast" ? "super" : "hit");
     animate(result === "fast" ? "bighit" : "hit");
     el("msg").textContent = result === "fast" ? "" : "🐢";
     setTimeout(ask, result === "fast" ? 400 : 600);
@@ -296,6 +339,7 @@ function runRound(opts) {
       draw();
       if (typed === target) {
         input = null;
+        play("ok");
         setTimeout(ask, 350);
       }
     };
@@ -340,7 +384,9 @@ function zoneBattle(zone) {
     facts: first ? factsInOrder(zone.numbers) : troubleFirst(state.facts, factsFor(zone.numbers)),
     keepOrder: first,
     requeue: true,
+    defeat: true,
     onDone: (battle) => message({
+      sound: "win",
       emoji: "😵‍💫",
       title: `${zone.monster.name} is worn out!`,
       text: "Now the catch round. Mostly quick answers will catch it.",
@@ -368,12 +414,15 @@ function catchRound(zone, battle) {
           title: `${zone.monster.name} joined your team! 🎉`,
           text: `Quick answers: ${stats.fast} of ${stats.asked}.`,
           extra,
+          sound: "fanfare",
+          confetti: true,
         }
         : {
           emoji: zone.monster.emoji,
           title: `${zone.monster.name} is almost your friend!`,
           text: `${stats.fast} of ${stats.asked} quick. Come back tomorrow for more ${zone.label}.`,
           extra,
+          sound: "nearly",
         });
     },
   });
@@ -390,9 +439,10 @@ function mixup() {
   runRound({
     foe: BOSS,
     title: "Mix-up boss battle",
+    defeat: true,
     facts: shuffle(factsFor(played)).slice(0, ROUND_SIZE),
     requeue: true,
-    onDone: (stats) => message({ emoji: "🏆", title: `${BOSS.name} is beaten!`, text: tally(stats), extra: recap(stats) }),
+    onDone: (stats) => message({ emoji: "🏆", title: `${BOSS.name} is beaten!`, text: tally(stats), extra: recap(stats), sound: "win" }),
   });
 }
 
@@ -405,9 +455,10 @@ function troubleRound() {
   runRound({
     foe: TROUBLE,
     title: "Trouble facts",
+    defeat: true,
     facts: shuffle(facts).slice(0, ROUND_SIZE),
     requeue: true,
-    onDone: (stats) => message({ emoji: "💪", title: "Trouble facts tamed!", text: tally(stats), extra: recap(stats) }),
+    onDone: (stats) => message({ emoji: "💪", title: "Trouble facts tamed!", text: tally(stats), extra: recap(stats), sound: "win" }),
   });
 }
 
@@ -429,7 +480,7 @@ function speedMenu() {
         foe: SPEEDSTER,
         title: `Speed: ${group.label}`,
         facts: shuffle(factsFor(group.numbers)).slice(0, ROUND_SIZE),
-        onDone: (stats) => message({ emoji: "🏁", title: "Speed round done!", text: tally(stats), extra: recap(stats) }),
+        onDone: (stats) => message({ emoji: "🏁", title: "Speed round done!", text: tally(stats), extra: recap(stats), sound: "win" }),
       });
     },
   });
@@ -561,10 +612,10 @@ document.addEventListener("keydown", (e) => {
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   if (input && /^[0-9]$/.test(e.key)) {
     e.preventDefault();
-    input(e.key);
+    press(e.key);
   } else if (input && e.key === "Backspace") {
     e.preventDefault();
-    input("back");
+    press("back");
   } else if (e.key === "Enter" || e.key === " ") {
     const primary = app.querySelector("[data-primary]");
     if (primary) {

@@ -57,13 +57,41 @@ p { font-size: 1.1rem; }
 .pad button { font-size: clamp(1.6rem, 6vmin, 2.2rem); font-weight: bold; min-height: clamp(56px, 10vmin, 84px); }
 .pad .ghost { visibility: hidden; }
 
+.foe-box { position: relative; }
+.burst { position: absolute; left: 50%; top: 35%; font-size: clamp(3rem, 12vmin, 6rem); opacity: 0; pointer-events: none; transform: translate(-50%, -50%); }
+
 @keyframes hit { 0%, 100% { transform: none; } 30% { transform: translateX(14px) rotate(8deg); } 60% { transform: translateX(-10px) rotate(-6deg); } }
-@keyframes bigHit { 0%, 100% { transform: none; } 25% { transform: scale(0.75) rotate(-14deg); } 55% { transform: translateX(22px) rotate(12deg); } }
+@keyframes bigHit {
+  0%, 100% { transform: none; filter: none; }
+  20% { transform: scale(0.75) rotate(-14deg); filter: brightness(3) saturate(0); }
+  55% { transform: translateX(26px) rotate(12deg); filter: none; }
+}
 @keyframes bonk { 0%, 100% { transform: none; } 40% { transform: translateX(-50px) scale(1.25); } }
+@keyframes down { to { transform: rotate(540deg) scale(0.15); opacity: 0.2; } }
+@keyframes shake { 0%, 100% { transform: none; } 25% { transform: translateX(-9px); } 50% { transform: translateX(9px); } 75% { transform: translateX(-6px); } }
+@keyframes burst { 0% { opacity: 1; transform: translate(-50%, -50%) scale(0.3); } 60% { opacity: 1; transform: translate(-50%, -60%) scale(1.25); } 100% { opacity: 0; transform: translate(-50%, -75%) scale(1.4); } }
+@keyframes burstSmall { 0% { opacity: 1; transform: translate(-50%, -50%) scale(0.2); } 100% { opacity: 0; transform: translate(-50%, -65%) scale(0.7); } }
+@keyframes barFlash { 0% { filter: brightness(2.2); } 100% { filter: none; } }
+@keyframes fall { 0% { transform: translateY(-10vh) rotate(0); opacity: 1; } 100% { transform: translateY(110vh) rotate(540deg); opacity: 0.9; } }
 .foe.hit { animation: hit 0.45s; }
-.foe.bighit { animation: bigHit 0.55s; }
+.foe.bighit { animation: bigHit 0.5s; }
 .foe.bonk { animation: bonk 0.5s; }
-@media (prefers-reduced-motion: reduce) { .foe.hit, .foe.bighit, .foe.bonk { animation: none; } }
+.foe.down { animation: down 0.65s forwards ease-in; }
+.me.shake { animation: shake 0.4s; }
+.burst.go { animation: burst 0.5s ease-out; }
+.burst.go-small { animation: burstSmall 0.4s ease-out; }
+#bar.flash { animation: barFlash 0.35s; }
+
+.confetti { position: fixed; inset: 0; overflow: hidden; pointer-events: none; }
+.confetti span { position: absolute; top: 0; font-size: 1.8rem; animation: fall 2.6s linear both; }
+
+/* Reduced motion: keep the colour flashes, drop the movement. */
+@media (prefers-reduced-motion: reduce) {
+  .foe.hit, .foe.bighit, .foe.bonk, .foe.down, .me.shake { animation: none; }
+  .burst.go, .burst.go-small { animation-name: burstStill; }
+  .confetti { display: none; }
+}
+@keyframes burstStill { 0% { opacity: 1; } 100% { opacity: 0; } }
 
 /* Sideways tablets and desktops: arena on the left, number pad on the right. */
 @media (min-aspect-ratio: 5/4) {

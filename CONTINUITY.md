@@ -30,9 +30,11 @@ multiplication facts in line with the six-week schedule doc.
 
 - Round 3 added progress visuals: home strip (monsters and facts), "My facts"
   grid for the player, and 14 day stamps on the Grown-ups page.
+- Round 4 added sound effects (`shared/sound.js`, Web Audio, mute button) and
+  hit effects (burst, flash, shake, spin-down, confetti).
 
 ## Open items
 
 - Not yet tried on a real Fire tablet.
-- Not in the first version: sound, animation polish, player profiles, syncing
+- Not done yet: drawn characters, monsters that level up, player profiles, syncing
   between devices.
