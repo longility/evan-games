@@ -9,7 +9,34 @@ import {
 import { load, save, clear } from "../../shared/storage.js";
 
 const KEY = "times-monsters-v1";
-const fresh = () => ({ facts: {}, zones: {}, checkups: [], checkupRun: null });
+const fresh = () => ({ facts: {}, zones: {}, checkups: [], checkupRun: null, days: {} });
+
+/** Local date as YYYY-MM-DD, optionally some days back. */
+function dayKey(daysAgo = 0) {
+  const d = new Date();
+  d.setDate(d.getDate() - daysAgo);
+  return d.toLocaleDateString("en-CA");
+}
+
+/** Note that he played today and how many facts he knows now. */
+function logDay() {
+  const day = state.days[dayKey()] || (state.days[dayKey()] = { answered: 0, known: 0 });
+  day.answered += 1;
+  day.known = countKnown(state.facts);
+}
+
+/** The 12 x 12 times table coloured by fact status. Shared by "My facts" and Grown-ups. */
+function factGrid() {
+  const nums = Array.from({ length: MAX }, (_, i) => i + 1);
+  return `
+    <table class="grid">
+      <tr><th>×</th>${nums.map((n) => `<th>${n}</th>`).join("")}</tr>
+      ${nums.map((r) => `<tr><th>${r}</th>${nums.map((c) => `<td class="${status(state.facts, factId(r, c))}">${r * c}</td>`).join("")}</tr>`).join("")}
+    </table>
+    <p class="legend">
+      <span class="known">know it</span><span class="notyet">not yet</span><span class="new">not tried</span>
+    </p>`;
+}
 let state = { ...fresh(), ...load(KEY, {}) };
 const persist = () => save(KEY, state);
 
@@ -42,6 +69,7 @@ function actions(map) {
 function home() {
   const nextZone = ZONES.find((z) => !zoneState(z).won);
   const trouble = troubleFacts(state.facts).length;
+  const known = countKnown(state.facts);
   const team = [STARTER, ...wonZones().map((z) => z.monster)].map((m) => m.emoji).join("");
   show(`
     <div class="topbar">
@@ -52,6 +80,12 @@ function home() {
     <div class="center">
       <h1>Times Monsters</h1>
       <div class="team" title="Your team">${team}</div>
+      <div class="progress">
+        <span class="pill" id="monsters">Monsters ${wonZones().length}/${ZONES.length}</span>
+        <div class="bar count grow"><div style="width:${(100 * known) / 78}%"></div></div>
+        <span class="pill" id="known">Facts ${known}/78</span>
+        <button class="small" data-go="myfacts">My facts</button>
+      </div>
     </div>
     <div class="zones">
       ${ZONES.map((z) => `
@@ -69,6 +103,7 @@ function home() {
     </div>`);
   actions({
     grownups,
+    myfacts,
     zone: (id) => zoneIntro(ZONES.find((z) => z.id === id)),
     mixup,
     trouble: troubleRound,
@@ -225,6 +260,7 @@ function runRound(opts) {
         queue.push(item);
       }
     }
+    logDay();
     if (opts.onAnswer) opts.onAnswer(item.fact, result);
     persist();
 
@@ -442,7 +478,7 @@ function checkupRun() {
     onDone: () => {
       state.checkups.push({
         label: run.label,
-        date: new Date().toLocaleDateString("en-CA"), // local date, YYYY-MM-DD
+        date: dayKey(),
         known: run.known,
         total: run.order.length,
       });
@@ -459,20 +495,44 @@ function checkupRun() {
 
 // ---------------------------------------------------------------- grown-ups
 
+function myfacts() {
+  const known = countKnown(state.facts);
+  show(`
+    <div class="topbar"><button class="small" data-go="home">← Back</button><h2 style="margin:0">My facts</h2></div>
+    <div class="card center">
+      <h2>${known === 78 ? "You know all 78 facts! 🏆" : `You know ${known} of 78 facts`}</h2>
+      <p>Answer fast to turn a square green. Turn the whole table green!</p>
+      ${factGrid()}
+    </div>`);
+  actions({ home });
+}
+
 function grownups() {
-  const nums = Array.from({ length: MAX }, (_, i) => i + 1);
+  const DAYS = 14;
+  const days = Array.from({ length: DAYS }, (_, i) => dayKey(DAYS - 1 - i));
+  const played = days.filter((d) => state.days[d]).length;
   show(`
     <div class="topbar"><button class="small" data-go="home">← Back</button><h2 style="margin:0">Grown-ups</h2></div>
     <div class="card center">
       <h2>Facts he knows: ${countKnown(state.facts)} of 78</h2>
-      <table class="grid">
-        <tr><th>×</th>${nums.map((n) => `<th>${n}</th>`).join("")}</tr>
-        ${nums.map((r) => `<tr><th>${r}</th>${nums.map((c) => `<td class="${status(state.facts, factId(r, c))}">${r * c}</td>`).join("")}</tr>`).join("")}
-      </table>
-      <p class="legend">
-        <span style="background:#8fdc9a">knows it</span><span style="background:#ffc078">not yet</span><span style="background:#dfe5f1">not tried</span>
-      </p>
+      ${factGrid()}
       <p>"Knows it" = his latest answer was right and started within three seconds.</p>
+    </div>
+    <div class="card center">
+      <h2>Last ${DAYS} days: played on ${played}</h2>
+      <div class="days">
+        ${days.map((d) => {
+    const log = state.days[d];
+    const date = new Date(`${d}T12:00:00`);
+    const label = `${date.toLocaleDateString(undefined, { weekday: "short" })}<br>${date.getDate()}`;
+    return `<div class="day ${log ? "played" : ""}" data-day="${d}">
+            <div class="col">${log ? `<div style="height:${Math.max(6, (100 * log.known) / 78)}%"></div>` : ""}</div>
+            <strong>${log ? log.known : "–"}</strong>
+            <span>${label}</span>
+          </div>`;
+  }).join("")}
+      </div>
+      <p>The number is how many facts he knew at the end of that day. A dash means he did not play.</p>
     </div>
     <div class="card center">
       <h2>Check-ups</h2>

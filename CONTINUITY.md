@@ -1,6 +1,6 @@
 # CONTINUITY
 
-Last updated: 2027-01-01 (round 2)
+Last updated: 2027-01-02
 
 ## Goal
 
@@ -27,6 +27,9 @@ multiplication facts in line with the six-week schedule doc.
 - Times Monsters playable end to end. Round 2 added quieter feedback, typing
   the answer after a miss, an end-of-round recap, and a gentler "almost your
   friend" result with trouble facts first on the next visit.
+
+- Round 3 added progress visuals: home strip (monsters and facts), "My facts"
+  grid for the player, and 14 day stamps on the Grown-ups page.
 
 ## Open items
 
